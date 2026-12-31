@@ -1,4 +1,3 @@
-require('dotenv').config({ quiet: true });
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -16,7 +15,7 @@ const openapi = require('./docs/openapi');
 const { getSecret } = require('./utils/jwt');
 const { errorHandler, notFoundHandler } = require('./middleware/error.middleware');
 
-function createApp(db = null) {
+function createApp(db) {
   getSecret(); // Stop at startup when JWT_SECRET is missing, not at the first login.
   const app = express();
 
@@ -42,13 +41,13 @@ function createApp(db = null) {
   app.use('/api/', limiter);
 
   // ── Health check ──────────────────────────────────────────────────────────
-  app.get('/health', (req, res) => {
-    res.json({
-      success: true,
-      message: 'Finance Dashboard API is running',
-      environment: process.env.NODE_ENV || 'development',
-      timestamp: new Date().toISOString(),
-    });
+  app.get('/health', async (req, res) => {
+    try {
+      await db.query('SELECT 1');
+      res.json({ success: true, message: 'The API and its database are working.' });
+    } catch {
+      res.status(503).json({ success: false, message: 'The database cannot be reached.' });
+    }
   });
 
   // ── API routes ────────────────────────────────────────────────────────────

@@ -3,7 +3,9 @@
  * Run: npm run seed
  */
 require('dotenv').config({ quiet: true });
-const { getDb, closeDb } = require('./database');
+const { openDatabase } = require('./database');
+const { migrate } = require('./migrate');
+const UserModel = require('../models/user.model');
 const RecordService = require('../services/record.service');
 const UserService = require('../services/user.service');
 
@@ -26,34 +28,40 @@ const RECORDS = [
   ['expense', 2100,    'Operations', '2024-03-15', 'Office supplies'],
 ];
 
-function seed(db) {
+async function seed(db) {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('The sample accounts have public passwords, so they cannot be used in production.');
   }
-  if (db.prepare('SELECT COUNT(*) FROM users').pluck().get() > 0) {
-    throw new Error('The database already has users. Seeding needs an empty database.');
-  }
 
-  db.transaction(() => {
-    const users = new UserService(db);
-    const [admin] = USERS.map((user) => users.create(user));
-    const records = new RecordService(db);
-    for (const [type, amount, category, date, description] of RECORDS) {
-      records.create({ type, amount, category, date, description }, admin.id);
+  await db.transaction(async (tx) => {
+    if ((await new UserModel(tx).findAll()).length > 0) {
+      throw new Error('The database already has users. Seeding needs an empty database.');
     }
-  })();
+    const users = new UserService(tx);
+    const [admin] = [await users.create(USERS[0]), await users.create(USERS[1]), await users.create(USERS[2])];
+    const records = new RecordService(tx);
+    for (const [type, amount, category, date, description] of RECORDS) {
+      await records.create({ type, amount, category, date, description }, admin.id);
+    }
+  });
+}
+
+async function main() {
+  const db = openDatabase();
+  try {
+    await migrate(db);
+    await seed(db);
+    console.log(`Created ${USERS.length} users and ${RECORDS.length} records. The README lists the sign-in details.`);
+  } finally {
+    await db.close();
+  }
 }
 
 if (require.main === module) {
-  try {
-    seed(getDb());
-    console.log(`Created ${USERS.length} users and ${RECORDS.length} records. The README lists the sign-in details.`);
-  } catch (err) {
-    console.error(err.message);
+  main().catch((err) => {
+    console.error(err.message || err);
     process.exitCode = 1;
-  } finally {
-    closeDb();
-  }
+  });
 }
 
 module.exports = { seed };

@@ -5,7 +5,7 @@ const { validateQuery } = require('../middleware/validate.middleware');
 const { success } = require('../utils/response');
 const { auditQuerySchema } = require('../utils/validators');
 
-function createAuditRouter(db = null) {
+function createAuditRouter(db) {
   const router = Router();
   const auditModel = new AuditModel(db);
 
@@ -14,9 +14,9 @@ function createAuditRouter(db = null) {
    * @desc   Who changed what, newest first
    * @access Admin only
    */
-  router.get('/', createAuthenticate(db), authorize('admin'), validateQuery(auditQuerySchema), (req, res, next) => {
+  router.get('/', createAuthenticate(db), authorize('admin'), validateQuery(auditQuerySchema), async (req, res, next) => {
     try {
-      return success(res, auditModel.findAll(req.query), 'Audit log fetched successfully');
+      return success(res, await auditModel.findAll(req.query), 'Audit log fetched successfully');
     } catch (err) {
       next(err);
     }

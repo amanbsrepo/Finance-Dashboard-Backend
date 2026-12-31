@@ -1,5 +1,5 @@
-const { badRequest } = require('../utils/response');
-const { idempotencyKeySchema } = require('../utils/validators');
+const { badRequest, notFound } = require('../utils/response');
+const { idempotencyKeySchema, uuidSchema } = require('../utils/validators');
 
 /**
  * Validates req.body against a Zod schema.
@@ -38,6 +38,12 @@ function validateQuery(schema) {
   };
 }
 
+/** For router.param: an id that is not a UUID cannot match any row. */
+function requireUuid(req, res, next, id) {
+  if (!uuidSchema.safeParse(id).success) return notFound(res);
+  next();
+}
+
 /** Reads the optional Idempotency-Key header into req.idempotencyKey. */
 function validateIdempotencyKey(req, res, next) {
   const key = req.get('Idempotency-Key');
@@ -48,4 +54,4 @@ function validateIdempotencyKey(req, res, next) {
   next();
 }
 
-module.exports = { validateBody, validateIdempotencyKey, validateQuery };
+module.exports = { requireUuid, validateBody, validateIdempotencyKey, validateQuery };

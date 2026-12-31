@@ -2,31 +2,31 @@ const RecordService = require('../services/record.service');
 const { success, created } = require('../utils/response');
 
 class RecordController {
-  constructor(db = null) {
+  constructor(db) {
     this.service = new RecordService(db);
   }
 
-  getAll = (req, res, next) => {
+  getAll = async (req, res, next) => {
     try {
-      const result = this.service.getAll(req.query);
+      const result = await this.service.getAll(req.query);
       return success(res, result, 'Records fetched successfully');
     } catch (err) {
       next(err);
     }
   };
 
-  getById = (req, res, next) => {
+  getById = async (req, res, next) => {
     try {
-      const record = this.service.getById(req.params.id);
+      const record = await this.service.getById(req.params.id);
       return success(res, record, 'Record fetched successfully');
     } catch (err) {
       next(err);
     }
   };
 
-  create = (req, res, next) => {
+  create = async (req, res, next) => {
     try {
-      const { record, replayed } = this.service.create(req.body, req.user.id, req.idempotencyKey);
+      const { record, replayed } = await this.service.create(req.body, req.user.id, req.idempotencyKey);
       if (replayed) res.set('Idempotency-Replayed', 'true');
       return created(res, record, 'Financial record created successfully');
     } catch (err) {
@@ -34,18 +34,18 @@ class RecordController {
     }
   };
 
-  update = (req, res, next) => {
+  update = async (req, res, next) => {
     try {
-      const record = this.service.update(req.params.id, req.body, req.user.id);
+      const record = await this.service.update(req.params.id, req.body, req.user.id);
       return success(res, record, 'Record updated successfully');
     } catch (err) {
       next(err);
     }
   };
 
-  delete = (req, res, next) => {
+  delete = async (req, res, next) => {
     try {
-      this.service.delete(req.params.id, req.user.id);
+      await this.service.delete(req.params.id, req.user.id);
       return success(res, null, 'Record deleted successfully');
     } catch (err) {
       next(err);

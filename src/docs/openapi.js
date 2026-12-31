@@ -23,7 +23,7 @@ const errors = (...codes) => Object.fromEntries(
 const list = (name) => ({ type: 'array', items: ref(name) });
 const page = (name) => ({ type: 'object', properties: { data: list(name), pagination: ref('Pagination') } });
 const query = (name, schema, description) => ({ name, in: 'query', schema, description });
-const id = { name: 'id', in: 'path', required: true, schema: { type: 'string' } };
+const id = { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } };
 const range = ['dateFrom', 'dateTo'].map((name) => query(name, { type: 'string', format: 'date' }));
 const paging = [
   query('page', { type: 'integer', minimum: 1, default: 1 }),
@@ -139,7 +139,7 @@ module.exports = {
     '/api/audit-logs': { get: {
       tags: ['Audit'], summary: 'Who changed what, newest first (admin)',
       parameters: [query('entity', { type: 'string', enum: ['user', 'record'] }),
-        query('entityId', { type: 'string' }), ...paging],
+        query('entityId', { type: 'string', format: 'uuid' }), ...paging],
       responses: { ...ok('One page of changes', page('AuditEntry')), ...errors(400, 401, 403) },
     } },
   },
@@ -158,14 +158,14 @@ module.exports = {
       },
       User: { type: 'object', properties: {
         id: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' }, role, status,
-        created_at: { type: 'string' }, updated_at: { type: 'string' },
+        created_at: { type: 'string', format: 'date-time' }, updated_at: { type: 'string', format: 'date-time' },
       } },
       Session: { type: 'object', properties: { user: ref('User'), token: { type: 'string' } } },
       CreateRecord: { type: 'object', required: ['amount', 'type', 'category', 'date'], properties: recordInput },
       UpdateRecord: { type: 'object', minProperties: 1, properties: recordInput },
       Record: { type: 'object', properties: {
         id: { type: 'string' }, ...recordInput, created_by: { type: 'string' }, created_by_name: { type: 'string' },
-        created_at: { type: 'string' }, updated_at: { type: 'string' },
+        created_at: { type: 'string', format: 'date-time' }, updated_at: { type: 'string', format: 'date-time' },
       } },
       Summary: { type: 'object', properties: {
         total_income: { type: 'number' }, total_expenses: { type: 'number' },
@@ -176,7 +176,7 @@ module.exports = {
         action: { type: 'string', enum: ['create', 'update', 'delete'] },
         entity: { type: 'string', enum: ['user', 'record'] }, entity_id: { type: 'string' },
         before: { type: 'object', nullable: true }, after: { type: 'object', nullable: true },
-        created_at: { type: 'string' },
+        created_at: { type: 'string', format: 'date-time' },
       } },
       Pagination: { type: 'object', properties: {
         total: { type: 'integer' }, page: { type: 'integer' }, limit: { type: 'integer' }, totalPages: { type: 'integer' },

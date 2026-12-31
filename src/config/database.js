@@ -1,33 +1,52 @@
-const Database = require('better-sqlite3');
-const path = require('path');
-const { migrate } = require('./migrate');
-require('dotenv').config({ quiet: true });
+const { Pool, types } = require('pg');
 
-let db;
+// Keep DATE as the text 'YYYY-MM-DD'. A JavaScript Date would shift it by the server's time zone.
+types.setTypeParser(types.builtins.DATE, (value) => value);
 
-function open(file) {
-  const connection = new Database(file);
-  connection.pragma('journal_mode = WAL');
-  connection.pragma('foreign_keys = ON');
-  migrate(connection);
-  return connection;
-}
+class Database {
+  constructor(options) {
+    this.pool = new Pool({ max: 10, connectionTimeoutMillis: 5000, ...options });
+    // Without a listener, losing an idle connection would stop the whole process.
+    this.pool.on('error', (err) => console.error('[Database] Idle connection lost:', err.message));
+  }
 
-function getDb() {
-  if (!db) db = open(path.resolve(process.env.DB_PATH || './finance.db'));
-  return db;
-}
+  query(sql, params) {
+    return this.pool.query(sql, params);
+  }
 
-// For testing – use an in-memory database
-function getTestDb() {
-  return open(':memory:');
-}
+  /**
+   * Runs work(tx) in one transaction. It commits when work finishes and rolls back when it throws.
+   * Inside the work, use tx for every query. tx.transaction() joins the same transaction.
+   */
+  async transaction(work) {
+    const client = await this.pool.connect();
+    const tx = {
+      query: (sql, params) => client.query(sql, params),
+      transaction: (inner) => inner(tx),
+    };
+    let broken;
+    try {
+      await client.query('BEGIN');
+      const result = await work(tx);
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK').catch((rollbackError) => { broken = rollbackError; });
+      throw err;
+    } finally {
+      client.release(broken); // A connection that cannot roll back is closed, not reused.
+    }
+  }
 
-function closeDb() {
-  if (db) {
-    db.close();
-    db = null;
+  close() {
+    return this.pool.end();
   }
 }
 
-module.exports = { getDb, getTestDb, closeDb };
+/** Opens the database named by DATABASE_URL. */
+function openDatabase() {
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL must be set.');
+  return new Database({ connectionString: process.env.DATABASE_URL });
+}
+
+module.exports = { Database, openDatabase };

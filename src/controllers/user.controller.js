@@ -2,48 +2,48 @@ const UserService = require('../services/user.service');
 const { success, created } = require('../utils/response');
 
 class UserController {
-  constructor(db = null) {
+  constructor(db) {
     this.service = new UserService(db);
   }
 
-  getAll = (req, res, next) => {
+  getAll = async (req, res, next) => {
     try {
-      const users = this.service.getAll(req.query);
+      const users = await this.service.getAll(req.query);
       return success(res, users, 'Users fetched successfully');
     } catch (err) {
       next(err);
     }
   };
 
-  getById = (req, res, next) => {
+  getById = async (req, res, next) => {
     try {
-      const user = this.service.getById(req.params.id);
+      const user = await this.service.getById(req.params.id);
       return success(res, user, 'User fetched successfully');
     } catch (err) {
       next(err);
     }
   };
 
-  create = (req, res, next) => {
+  create = async (req, res, next) => {
     try {
-      return created(res, this.service.create(req.body, req.user.id), 'User created successfully');
+      return created(res, await this.service.create(req.body, req.user.id), 'User created successfully');
     } catch (err) {
       next(err);
     }
   };
 
-  update = (req, res, next) => {
+  update = async (req, res, next) => {
     try {
-      const user = this.service.update(req.params.id, req.body, req.user.id);
+      const user = await this.service.update(req.params.id, req.body, req.user.id);
       return success(res, user, 'User updated successfully');
     } catch (err) {
       next(err);
     }
   };
 
-  delete = (req, res, next) => {
+  delete = async (req, res, next) => {
     try {
-      this.service.delete(req.params.id, req.user.id);
+      await this.service.delete(req.params.id, req.user.id);
       return success(res, null, 'User deleted successfully');
     } catch (err) {
       next(err);

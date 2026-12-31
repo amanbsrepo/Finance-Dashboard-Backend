@@ -2,7 +2,7 @@ const { setup, record } = require('./helpers');
 
 let ctx;
 beforeEach(async () => { ctx = await setup(); });
-afterEach(() => ctx.db.close());
+afterEach(() => ctx.close());
 const create = (body) => ctx.as('analyst').post('/api/records').send(record(body));
 
 describe('Money is exact', () => {
@@ -27,6 +27,17 @@ describe('Dates', () => {
 
   it('rejects a range that ends before it starts', () =>
     ctx.as('viewer').get('/api/records?dateFrom=2024-02-01&dateTo=2024-01-01').expect(400));
+});
+
+describe('Text', () => {
+  it('stores SQL as plain text', async () => {
+    const category = `x'); DROP TABLE users; --`;
+    await create({ category }).expect(201);
+    const res = await ctx.as('viewer').get(`/api/records?category=${encodeURIComponent(category)}`).expect(200);
+    expect(res.body.data.data.map((r) => r.category)).toEqual([category]);
+  });
+
+  it('rejects a character PostgreSQL cannot store', () => create({ description: 'a\u0000b' }).expect(400));
 });
 
 describe('Filters and pages', () => {
@@ -54,6 +65,16 @@ describe('Filters and pages', () => {
   it('applies the date range to monthly trends', async () => {
     const res = await ctx.as('analyst').get('/api/dashboard/trends?dateFrom=2024-01-01&dateTo=2024-01-31').expect(200);
     expect(res.body.data).toEqual([{ month: '2024-01', income: 20, expenses: 30, net: -10, count: 2 }]);
+  });
+
+  it('returns dates unchanged, whatever the time zone', async () => {
+    const res = await ctx.as('viewer').get('/api/records?limit=1').expect(200);
+    expect(res.body.data.data[0].date).toBe('2024-02-01');
+  });
+
+  it('limits totals to one year', async () => {
+    const res = await ctx.as('analyst').get('/api/dashboard/summary?year=2024').expect(200);
+    expect(res.body.data).toEqual({ total_income: 60, total_expenses: 30, net_balance: 30, total_records: 3 });
   });
 
   it('limits recent activity', async () => {

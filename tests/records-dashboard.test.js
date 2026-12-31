@@ -1,21 +1,19 @@
 const request = require('supertest');
 const { setup } = require('./helpers');
 
-let app, db;
+let app, close;
 let adminToken, analystToken, viewerToken;
 let recordId;
 
 beforeAll(async () => {
   const ctx = await setup();
-  ({ app, db } = ctx);
+  ({ app, close } = ctx);
   adminToken   = ctx.accounts.admin.token;
   analystToken = ctx.accounts.analyst.token;
   viewerToken  = ctx.accounts.viewer.token;
 });
 
-afterAll(() => {
-  if (db) db.close();
-});
+afterAll(() => close());
 
 // ── Records ───────────────────────────────────────────────────────────────────
 

@@ -3,19 +3,14 @@
  * Catches any errors thrown in route handlers via next(err)
  */
 function errorHandler(err, req, res, next) {
-  // SQLite constraint violations
-  if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-    return res.status(409).json({
-      success: false,
-      message: 'A record with this value already exists.',
-    });
+  // PostgreSQL error codes in class 22 mean a value it cannot store, such as text with a null character.
+  if (/^22...$/.test(err.code)) {
+    return res.status(400).json({ success: false, message: 'The request contains a value that cannot be stored.' });
   }
 
-  if (err.code === 'SQLITE_CONSTRAINT_FOREIGNKEY') {
-    return res.status(400).json({
-      success: false,
-      message: 'Referenced resource does not exist.',
-    });
+  // A foreign key failed: the signed-in account was deleted while its request was running.
+  if (err.code === '23503') {
+    return res.status(409).json({ success: false, message: 'This account no longer exists.' });
   }
 
   const statusCode = err.statusCode || err.status || 500;

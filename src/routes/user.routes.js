@@ -1,15 +1,17 @@
 const { Router } = require('express');
 const UserController = require('../controllers/user.controller');
 const { createAuthenticate, authorize } = require('../middleware/auth.middleware');
-const { validateBody, validateQuery } = require('../middleware/validate.middleware');
+const { requireUuid, validateBody, validateQuery } = require('../middleware/validate.middleware');
 const { createUserSchema, updateUserSchema, userQuerySchema } = require('../utils/validators');
 
-function createUserRouter(db = null) {
+function createUserRouter(db) {
   const router = Router();
   const ctrl = new UserController(db);
 
   // Every user route is for admins
   router.use(createAuthenticate(db), authorize('admin'));
+
+  router.param('id', requireUuid);
 
   /**
    * @route  GET /api/users

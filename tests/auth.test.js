@@ -1,17 +1,16 @@
 const request = require('supertest');
 const createApp = require('../src/app');
-const { getTestDb } = require('../src/config/database');
+const { openTestDb } = require('./helpers');
 
-let app, db;
+let app, close;
 
-beforeAll(() => {
-  db = getTestDb();
-  app = createApp(db);
+beforeAll(async () => {
+  const test = await openTestDb();
+  close = test.close;
+  app = createApp(test.db);
 });
 
-afterAll(() => {
-  if (db) db.close();
-});
+afterAll(() => close());
 
 describe('Auth Routes', () => {
   const testUser = {

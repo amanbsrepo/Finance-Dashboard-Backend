@@ -1,25 +1,30 @@
 require('dotenv').config({ quiet: true });
 const createApp = require('./app');
-const { closeDb } = require('./config/database');
+const { openDatabase } = require('./config/database');
+const { migrate } = require('./config/migrate');
 
-const PORT = process.env.PORT || 3000;
+async function main() {
+  const db = openDatabase();
+  const app = createApp(db);
+  await migrate(db);
 
-const app = createApp();
-
-const server = app.listen(PORT, () => {
-  console.log(`\n🚀 Finance Dashboard API`);
-  console.log(`   Running on: http://localhost:${PORT}`);
-  console.log(`   Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`   Health check: http://localhost:${PORT}/health\n`);
-});
-
-process.on('SIGTERM', () => {
-  console.log('SIGTERM received. Shutting down gracefully...');
-  server.close(() => {
-    closeDb();
-    console.log('Server closed.');
-    process.exit(0);
+  const port = process.env.PORT || 3000;
+  const server = app.listen(port, () => {
+    console.log(`Finance Records API: http://localhost:${port} (documentation at /docs)`);
   });
-});
 
-module.exports = server;
+  const stop = (signal) => {
+    console.log(`${signal} received. Finishing open requests...`);
+    server.close(async () => {
+      await db.close();
+      console.log('Server closed.');
+    });
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
+}
+
+main().catch((err) => {
+  console.error('Could not start:', err.message || err);
+  process.exit(1);
+});

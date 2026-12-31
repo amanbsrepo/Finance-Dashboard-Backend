@@ -1,5 +1,4 @@
-const { randomUUID } = require('crypto');
-const { getDb } = require('../config/database');
+const { SqlParams, paginate } = require('./sql');
 const { toPaise, toRupees } = require('../utils/money');
 
 const SELECT_RECORD = `
@@ -17,92 +16,81 @@ function toRecord(row) {
 
 /** Builds the WHERE clause that lists and totals share. Deleted rows are always left out. */
 function buildWhere({ type, category, dateFrom, dateTo, year } = {}) {
-  const conditions = ['is_deleted = 0'];
-  const params = [];
-  const add = (sql, value) => {
-    if (value !== undefined) {
-      conditions.push(sql);
-      params.push(value);
-    }
-  };
-  add('type = ?', type);
-  add('category = ?', category);
-  add('date >= ?', dateFrom);
-  add('date <= ?', dateTo);
-  add(`strftime('%Y', date) = ?`, year && String(year));
+  const params = new SqlParams();
+  const conditions = ['NOT is_deleted'];
+  if (type)     conditions.push(`type = ${params.add(type)}`);
+  if (category) conditions.push(`category = ${params.add(category)}`);
+  if (dateFrom) conditions.push(`date >= ${params.add(dateFrom)}`);
+  if (dateTo)   conditions.push(`date <= ${params.add(dateTo)}`);
+  if (year)     conditions.push(`date BETWEEN ${params.add(`${year}-01-01`)} AND ${params.add(`${year}-12-31`)}`);
   return { where: `WHERE ${conditions.join(' AND ')}`, params };
 }
 
+const INCOME_AND_EXPENSES = `
+  COALESCE(SUM(amount_paise) FILTER (WHERE type = 'income'), 0)  AS income,
+  COALESCE(SUM(amount_paise) FILTER (WHERE type = 'expense'), 0) AS expenses,
+  COUNT(*)::int AS count
+`;
+
 class RecordModel {
-  constructor(db = null) {
-    this.db = db || getDb();
+  constructor(db) {
+    this.db = db;
   }
 
-  findAll({ page = 1, limit = 20, ...filters } = {}) {
+  async findAll({ page, limit, ...filters }) {
     const { where, params } = buildWhere(filters);
-    const rows = this.db.prepare(`
+    const count = await this.db.query(
+      `SELECT COUNT(*)::int AS total FROM financial_records ${where}`, params.values
+    );
+    const list = await this.db.query(`
       ${SELECT_RECORD} ${where}
       ORDER BY r.date DESC, r.created_at DESC, r.id
-      LIMIT ? OFFSET ?
-    `).all(...params, limit, (page - 1) * limit);
-    const total = this.db.prepare(`SELECT COUNT(*) FROM financial_records ${where}`).pluck().get(...params);
-
-    return {
-      data: rows.map(toRecord),
-      pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
-    };
+      LIMIT $${params.values.length + 1} OFFSET $${params.values.length + 2}
+    `, [...params.values, limit, (page - 1) * limit]);
+    return paginate(list.rows.map(toRecord), count.rows[0].total, page, limit);
   }
 
-  findById(id) {
-    return toRecord(this.db.prepare(`${SELECT_RECORD} WHERE r.id = ? AND r.is_deleted = 0`).get(id));
+  /** With { lock: true } the row cannot change until the transaction ends. */
+  async findById(id, { lock = false } = {}) {
+    const { rows } = await this.db.query(
+      `${SELECT_RECORD} WHERE r.id = $1 AND NOT r.is_deleted ${lock ? 'FOR UPDATE OF r' : ''}`, [id]
+    );
+    return toRecord(rows[0]);
   }
 
-  create({ amount, type, category, date, description, created_by }) {
-    const id = randomUUID();
-    this.db.prepare(`
-      INSERT INTO financial_records (id, amount_paise, type, category, date, description, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, toPaise(amount), type, category, date, description ?? null, created_by);
+  async create({ amount, type, category, date, description, created_by }) {
+    const { rows } = await this.db.query(`
+      INSERT INTO financial_records (amount_paise, type, category, date, description, created_by)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING id
+    `, [toPaise(amount), type, category, date, description ?? null, created_by]);
+    return this.findById(rows[0].id);
+  }
+
+  async update(id, { amount, ...fields }) {
+    const params = new SqlParams();
+    const changes = params.assignments(['amount_paise', 'type', 'category', 'date', 'description'], {
+      ...fields,
+      amount_paise: amount === undefined ? undefined : toPaise(amount),
+    });
+    await this.db.query(`
+      UPDATE financial_records SET ${[...changes, 'updated_at = now()'].join(', ')}
+      WHERE id = ${params.add(id)}
+    `, params.values);
     return this.findById(id);
   }
 
-  update(id, { amount, ...fields }) {
-    const values = { ...fields };
-    if (amount !== undefined) values.amount_paise = toPaise(amount);
-
-    const columns = ['amount_paise', 'type', 'category', 'date', 'description']
-      .filter((column) => values[column] !== undefined);
-    if (columns.length > 0) {
-      this.db.prepare(`
-        UPDATE financial_records
-        SET ${columns.map((column) => `${column} = ?`).join(', ')}, updated_at = datetime('now')
-        WHERE id = ? AND is_deleted = 0
-      `).run(...columns.map((column) => values[column]), id);
-    }
-    return this.findById(id);
-  }
-
-  softDelete(id) {
-    const result = this.db.prepare(`
-      UPDATE financial_records
-      SET is_deleted = 1, updated_at = datetime('now')
-      WHERE id = ? AND is_deleted = 0
-    `).run(id);
-    return result.changes > 0;
+  async softDelete(id) {
+    await this.db.query('UPDATE financial_records SET is_deleted = true, updated_at = now() WHERE id = $1', [id]);
   }
 
   // ── Analytics ────────────────────────────────────────────────────────────────
 
-  getSummary(filters) {
+  async getSummary(filters) {
     const { where, params } = buildWhere(filters);
-    const row = this.db.prepare(`
-      SELECT
-        COALESCE(SUM(CASE WHEN type = 'income'  THEN amount_paise END), 0) AS income,
-        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount_paise END), 0) AS expenses,
-        COUNT(*) AS count
-      FROM financial_records ${where}
-    `).get(...params);
-
+    const { rows: [row] } = await this.db.query(
+      `SELECT ${INCOME_AND_EXPENSES} FROM financial_records ${where}`, params.values
+    );
     return {
       total_income: toRupees(row.income),
       total_expenses: toRupees(row.expenses),
@@ -111,28 +99,26 @@ class RecordModel {
     };
   }
 
-  getCategoryBreakdown(filters) {
+  async getCategoryBreakdown(filters) {
     const { where, params } = buildWhere(filters);
-    return this.db.prepare(`
-      SELECT category, type, SUM(amount_paise) AS total, COUNT(*) AS count
+    const { rows } = await this.db.query(`
+      SELECT category, type, SUM(amount_paise) AS total, COUNT(*)::int AS count
       FROM financial_records ${where}
       GROUP BY category, type
-      ORDER BY total DESC
-    `).all(...params).map((row) => ({ ...row, total: toRupees(row.total) }));
+      ORDER BY SUM(amount_paise) DESC, category
+    `, params.values);
+    return rows.map((row) => ({ ...row, total: toRupees(row.total) }));
   }
 
-  getMonthlyTrends(filters) {
+  async getMonthlyTrends(filters) {
     const { where, params } = buildWhere(filters);
-    return this.db.prepare(`
-      SELECT
-        strftime('%Y-%m', date) AS month,
-        COALESCE(SUM(CASE WHEN type = 'income'  THEN amount_paise END), 0) AS income,
-        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount_paise END), 0) AS expenses,
-        COUNT(*) AS count
+    const { rows } = await this.db.query(`
+      SELECT to_char(date, 'YYYY-MM') AS month, ${INCOME_AND_EXPENSES}
       FROM financial_records ${where}
       GROUP BY month
-      ORDER BY month ASC
-    `).all(...params).map((row) => ({
+      ORDER BY month
+    `, params.values);
+    return rows.map((row) => ({
       month: row.month,
       income: toRupees(row.income),
       expenses: toRupees(row.expenses),
@@ -141,13 +127,14 @@ class RecordModel {
     }));
   }
 
-  getRecentActivity(limit = 10) {
-    return this.db.prepare(`
+  async getRecentActivity(limit) {
+    const { rows } = await this.db.query(`
       ${SELECT_RECORD}
-      WHERE r.is_deleted = 0
-      ORDER BY r.created_at DESC, r.rowid DESC
-      LIMIT ?
-    `).all(limit).map(toRecord);
+      WHERE NOT r.is_deleted
+      ORDER BY r.created_at DESC, r.id
+      LIMIT $1
+    `, [limit]);
+    return rows.map(toRecord);
   }
 }
 

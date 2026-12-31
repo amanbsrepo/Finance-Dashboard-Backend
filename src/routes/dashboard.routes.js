@@ -4,7 +4,7 @@ const { createAuthenticate, authorize } = require('../middleware/auth.middleware
 const { validateQuery } = require('../middleware/validate.middleware');
 const { activityQuerySchema, dashboardQuerySchema } = require('../utils/validators');
 
-function createDashboardRouter(db = null) {
+function createDashboardRouter(db) {
   const router = Router();
   const ctrl = new DashboardController(db);
 

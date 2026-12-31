@@ -4,7 +4,7 @@ const { createAuthenticate } = require('../middleware/auth.middleware');
 const { validateBody } = require('../middleware/validate.middleware');
 const { registerSchema, loginSchema } = require('../utils/validators');
 
-function createAuthRouter(db = null) {
+function createAuthRouter(db) {
   const router = Router();
   const ctrl = new AuthController(db);
 

@@ -2,22 +2,22 @@ const AuthService = require('../services/auth.service');
 const { success, created } = require('../utils/response');
 
 class AuthController {
-  constructor(db = null) {
+  constructor(db) {
     this.service = new AuthService(db);
   }
 
-  register = (req, res, next) => {
+  register = async (req, res, next) => {
     try {
-      const result = this.service.register(req.body);
+      const result = await this.service.register(req.body);
       return created(res, result, 'Account created successfully');
     } catch (err) {
       next(err);
     }
   };
 
-  login = (req, res, next) => {
+  login = async (req, res, next) => {
     try {
-      const result = this.service.login(req.body);
+      const result = await this.service.login(req.body);
       return success(res, result, 'Logged in successfully');
     } catch (err) {
       next(err);

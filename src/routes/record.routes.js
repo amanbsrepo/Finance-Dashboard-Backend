@@ -1,15 +1,17 @@
 const { Router } = require('express');
 const RecordController = require('../controllers/record.controller');
 const { createAuthenticate, authorize } = require('../middleware/auth.middleware');
-const { validateBody, validateIdempotencyKey, validateQuery } = require('../middleware/validate.middleware');
+const { requireUuid, validateBody, validateIdempotencyKey, validateQuery } = require('../middleware/validate.middleware');
 const { createRecordSchema, updateRecordSchema, recordQuerySchema } = require('../utils/validators');
 
-function createRecordRouter(db = null) {
+function createRecordRouter(db) {
   const router = Router();
   const ctrl = new RecordController(db);
 
   // All record routes require authentication
   router.use(createAuthenticate(db));
+
+  router.param('id', requireUuid);
 
   /**
    * @route  GET /api/records

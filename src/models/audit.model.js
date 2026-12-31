@@ -1,35 +1,34 @@
-const { getDb } = require('../config/database');
-
-const toJson = (value) => (value ? JSON.stringify(value) : null);
+const { SqlParams, paginate } = require('./sql');
 
 class AuditModel {
-  constructor(db = null) {
-    this.db = db || getDb();
+  constructor(db) {
+    this.db = db;
   }
 
   /** Call this inside the same transaction as the change it describes. */
-  add({ actorId, action, entity, entityId, before, after }) {
-    this.db.prepare(`
+  async add({ actorId, action, entity, entityId, before, after }) {
+    await this.db.query(`
       INSERT INTO audit_log (actor_id, action, entity, entity_id, before, after)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(actorId, action, entity, entityId, toJson(before), toJson(after));
+      VALUES ($1, $2, $3, $4, $5, $6)
+    `, [actorId, action, entity, entityId, before, after]);
   }
 
-  findAll({ entity, entityId, page, limit }) {
-    const conditions = [];
-    const params = [];
-    if (entity)   { conditions.push('entity = ?');    params.push(entity); }
-    if (entityId) { conditions.push('entity_id = ?'); params.push(entityId); }
-    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  async findAll({ entity, entityId, page, limit }) {
+    const params = new SqlParams();
+    const conditions = ['true'];
+    if (entity)   conditions.push(`entity = ${params.add(entity)}`);
+    if (entityId) conditions.push(`entity_id = ${params.add(entityId)}`);
+    const where = `WHERE ${conditions.join(' AND ')}`;
 
-    const rows = this.db.prepare(`SELECT * FROM audit_log ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
-      .all(...params, limit, (page - 1) * limit);
-    const total = this.db.prepare(`SELECT COUNT(*) FROM audit_log ${where}`).pluck().get(...params);
-
-    return {
-      data: rows.map((row) => ({ ...row, before: JSON.parse(row.before), after: JSON.parse(row.after) })),
-      pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
-    };
+    const count = await this.db.query(`SELECT COUNT(*)::int AS total FROM audit_log ${where}`, params.values);
+    const list = await this.db.query(`
+      SELECT id, actor_id, action, entity, entity_id, before, after, created_at
+      FROM audit_log ${where}
+      ORDER BY audit_log.id DESC
+      LIMIT $${params.values.length + 1} OFFSET $${params.values.length + 2}
+    `, [...params.values, limit, (page - 1) * limit]);
+    const entries = list.rows.map((row) => ({ ...row, id: Number(row.id) }));
+    return paginate(entries, count.rows[0].total, page, limit);
   }
 }
 

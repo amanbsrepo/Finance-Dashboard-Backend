@@ -4,6 +4,8 @@ const { MAX_AMOUNT, hasAtMostTwoDecimals } = require('./money');
 const ROLES = ['viewer', 'analyst', 'admin'];
 const TYPES = ['income', 'expense'];
 
+const uuidSchema = z.guid();
+
 // ── Shared fields ─────────────────────────────────────────────────────────────
 
 const isCalendarDate = (value) => {
@@ -96,11 +98,12 @@ const activityQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max
 
 const auditQuerySchema = z.object({
   entity:   z.enum(['user', 'record']).optional(),
-  entityId: z.string().optional(),
+  entityId: uuidSchema.optional(),
   ...pageFields,
 });
 
 module.exports = {
+  uuidSchema,
   registerSchema,
   createUserSchema,
   loginSchema,

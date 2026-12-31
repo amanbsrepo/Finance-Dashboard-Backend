@@ -6,10 +6,10 @@ const { unauthorized, forbidden } = require('../utils/response');
  * Verifies the JWT and loads the account behind it.
  * The role and status come from the database, so changes apply to tokens that already exist.
  */
-function createAuthenticate(db = null) {
+function createAuthenticate(db) {
   const users = new UserModel(db);
 
-  return (req, res, next) => {
+  return async (req, res, next) => {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return unauthorized(res, 'No token provided. Please log in.');
@@ -24,12 +24,16 @@ function createAuthenticate(db = null) {
         : 'Invalid token.');
     }
 
-    const user = users.findById(payload.id);
-    if (!user || user.status !== 'active') {
-      return unauthorized(res, 'This account is no longer active.');
+    try {
+      const user = await users.findById(payload.id);
+      if (!user || user.status !== 'active') {
+        return unauthorized(res, 'This account is no longer active.');
+      }
+      req.user = user;
+      next();
+    } catch (err) {
+      next(err);
     }
-    req.user = user;
-    next();
   };
 }
 

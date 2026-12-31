@@ -1,7 +1,7 @@
 const RecordModel = require('../models/record.model');
 
 class DashboardService {
-  constructor(db = null) {
+  constructor(db) {
     this.recordModel = new RecordModel(db);
   }
 
@@ -9,8 +9,8 @@ class DashboardService {
     return this.recordModel.getSummary(filters);
   }
 
-  getCategoryBreakdown(filters) {
-    const rows = this.recordModel.getCategoryBreakdown(filters);
+  async getCategoryBreakdown(filters) {
+    const rows = await this.recordModel.getCategoryBreakdown(filters);
 
     // Group into income and expense buckets for easier frontend consumption
     const grouped = { income: [], expense: [] };
@@ -24,17 +24,18 @@ class DashboardService {
     return this.recordModel.getMonthlyTrends(filters);
   }
 
-  getRecentActivity(limit = 10) {
+  getRecentActivity(limit) {
     return this.recordModel.getRecentActivity(limit);
   }
 
-  getFullDashboard(filters) {
-    return {
-      summary:            this.getSummary(filters),
-      categoryBreakdown:  this.getCategoryBreakdown(filters),
-      monthlyTrends:      this.getMonthlyTrends(filters),
-      recentActivity:     this.getRecentActivity(5),
-    };
+  async getFullDashboard(filters) {
+    const [summary, categoryBreakdown, monthlyTrends, recentActivity] = await Promise.all([
+      this.getSummary(filters),
+      this.getCategoryBreakdown(filters),
+      this.getMonthlyTrends(filters),
+      this.getRecentActivity(5),
+    ]);
+    return { summary, categoryBreakdown, monthlyTrends, recentActivity };
   }
 }
 

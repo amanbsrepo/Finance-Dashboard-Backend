@@ -2,12 +2,12 @@ const { setup, record, PASSWORD } = require('./helpers');
 
 let ctx;
 beforeEach(async () => { ctx = await setup(); });
-afterEach(() => ctx.db.close());
+afterEach(() => ctx.close());
 
 describe('User management is for admins', () => {
   const calls = [
-    ['get', '/api/users'], ['post', '/api/users'], ['get', '/api/users/x'],
-    ['patch', '/api/users/x'], ['delete', '/api/users/x'],
+    ['get', '/api/users'], ['post', '/api/users'], ['get', '/api/users/0b0e7c9a-0000-4000-8000-000000000000'],
+    ['patch', '/api/users/0b0e7c9a-0000-4000-8000-000000000000'], ['delete', '/api/users/0b0e7c9a-0000-4000-8000-000000000000'],
   ];
   for (const role of ['analyst', 'viewer']) {
     it.each(calls)(`${role} cannot %s %s`, (method, url) => ctx.as(role)[method](url).expect(403));
@@ -29,7 +29,11 @@ describe('User management is for admins', () => {
     expect(res.body.data.password).toBeUndefined();
   });
 
-  it('returns 404 for an unknown user', () => ctx.as('admin').get('/api/users/missing').expect(404));
+  it.each(['missing', '0b0e7c9a-0000-4000-8000-000000000000'])('returns 404 for the unknown user %s', (id) =>
+    ctx.as('admin').get(`/api/users/${id}`).expect(404));
+
+  it('rejects an email that is already in use', () => ctx.as('admin').post('/api/users')
+    .send({ name: 'Copy', email: 'viewer@test.com', password: PASSWORD, role: 'viewer' }).expect(409));
 });
 
 describe('Accounts that must be kept', () => {

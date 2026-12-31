@@ -1,24 +1,24 @@
-const { getTestDb } = require('../src/config/database');
+const { openTestDb } = require('./helpers');
 const { seed } = require('../src/config/seed');
 
-let db;
-beforeEach(() => { db = getTestDb(); });
-afterEach(() => db.close());
-const count = () => db.prepare('SELECT COUNT(*) FROM financial_records').pluck().get();
+let db, close;
+beforeEach(async () => { ({ db, close } = await openTestDb()); });
+afterEach(() => close());
+const count = async () => (await db.query('SELECT COUNT(*)::int AS n FROM financial_records')).rows[0].n;
 
-it('fills an empty database once', () => {
-  seed(db);
-  expect(count()).toBe(10);
-  expect(() => seed(db)).toThrow(/already has users/);
-  expect(count()).toBe(10);
+it('fills an empty database once', async () => {
+  await seed(db);
+  expect(await count()).toBe(10);
+  await expect(seed(db)).rejects.toThrow(/already has users/);
+  expect(await count()).toBe(10);
 });
 
-it('refuses to create public passwords in production', () => {
+it('refuses to create public passwords in production', async () => {
   process.env.NODE_ENV = 'production';
   try {
-    expect(() => seed(db)).toThrow(/production/);
+    await expect(seed(db)).rejects.toThrow(/production/);
   } finally {
     process.env.NODE_ENV = 'test';
   }
-  expect(count()).toBe(0);
+  expect(await count()).toBe(0);
 });

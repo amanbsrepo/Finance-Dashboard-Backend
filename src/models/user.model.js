@@ -1,81 +1,74 @@
-const { randomUUID } = require('crypto');
-const bcrypt = require('bcryptjs');
-const { getDb } = require('../config/database');
+const { SqlParams } = require('./sql');
 
-// Tests create many accounts, so they use the cheapest setting.
-const HASH_ROUNDS = process.env.NODE_ENV === 'test' ? 4 : 12;
+// password_hash is left out, so it cannot reach a response or the audit log by accident.
+const COLUMNS = 'id, name, email, role, status, created_at, updated_at';
 
 class UserModel {
-  constructor(db = null) {
-    this.db = db || getDb();
+  constructor(db) {
+    this.db = db;
   }
 
-  findAll({ status } = {}) {
-    let query = `SELECT id, name, email, role, status, created_at, updated_at FROM users`;
-    const params = [];
-    if (status) {
-      query += ` WHERE status = ?`;
-      params.push(status);
-    }
-    query += ` ORDER BY created_at DESC`;
-    return this.db.prepare(query).all(...params);
+  async findAll({ status } = {}) {
+    const { rows } = await this.db.query(
+      `SELECT ${COLUMNS} FROM users WHERE $1::text IS NULL OR status = $1 ORDER BY created_at DESC, id`,
+      [status ?? null]
+    );
+    return rows;
   }
 
-  findById(id) {
-    return this.db.prepare(
-      `SELECT id, name, email, role, status, created_at, updated_at FROM users WHERE id = ?`
-    ).get(id);
+  /** With { lock: true } the row cannot change until the transaction ends. */
+  async findById(id, { lock = false } = {}) {
+    const { rows } = await this.db.query(
+      `SELECT ${COLUMNS} FROM users WHERE id = $1 ${lock ? 'FOR UPDATE' : ''}`, [id]
+    );
+    return rows[0];
   }
 
-  findByEmail(email) {
-    return this.db.prepare(`SELECT * FROM users WHERE email = ?`).get(email);
+  /** For signing in: the only query that returns the password hash. */
+  async findCredentials(email) {
+    const { rows } = await this.db.query('SELECT id, password_hash FROM users WHERE email = $1', [email]);
+    return rows[0];
   }
 
-  create({ name, email, password, role = 'viewer' }) {
-    const id = randomUUID();
-    const hashed = bcrypt.hashSync(password, HASH_ROUNDS);
-    this.db.prepare(`
-      INSERT INTO users (id, name, email, password, role, status)
-      VALUES (?, ?, ?, ?, ?, 'active')
-    `).run(id, name, email, hashed, role);
-    return this.findById(id);
+  /** Returns undefined when the email is already taken. */
+  async create({ name, email, passwordHash, role }) {
+    const { rows } = await this.db.query(`
+      INSERT INTO users (name, email, password_hash, role)
+      VALUES ($1, $2, $3, $4)
+      ON CONFLICT (email) DO NOTHING
+      RETURNING ${COLUMNS}
+    `, [name, email, passwordHash, role]);
+    return rows[0];
   }
 
-  update(id, fields) {
-    const allowed = ['name', 'role', 'status'];
-    const updates = Object.entries(fields)
-      .filter(([k]) => allowed.includes(k))
-      .map(([k]) => `${k} = ?`);
-
-    if (updates.length === 0) return this.findById(id);
-
-    updates.push(`updated_at = datetime('now')`);
-    const values = Object.entries(fields)
-      .filter(([k]) => allowed.includes(k))
-      .map(([, v]) => v);
-
-    this.db.prepare(
-      `UPDATE users SET ${updates.join(', ')} WHERE id = ?`
-    ).run(...values, id);
-
-    return this.findById(id);
+  async update(id, fields) {
+    const params = new SqlParams();
+    const changes = params.assignments(['name', 'role', 'status'], fields);
+    const { rows } = await this.db.query(`
+      UPDATE users SET ${[...changes, 'updated_at = now()'].join(', ')}
+      WHERE id = ${params.add(id)}
+      RETURNING ${COLUMNS}
+    `, params.values);
+    return rows[0];
   }
 
-  delete(id) {
-    const result = this.db.prepare(`DELETE FROM users WHERE id = ?`).run(id);
-    return result.changes > 0;
+  async delete(id) {
+    await this.db.query('DELETE FROM users WHERE id = $1', [id]);
   }
 
-  countActiveAdmins() {
-    return this.db.prepare(`SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'active'`).pluck().get();
+  /** Locks the active admins, so two of them cannot be removed at the same moment. */
+  async lockActiveAdmins() {
+    const { rows } = await this.db.query(
+      `SELECT id FROM users WHERE role = 'admin' AND status = 'active' ORDER BY id FOR UPDATE`
+    );
+    return rows.map((row) => row.id);
   }
 
-  hasRecords(id) {
-    return this.db.prepare('SELECT 1 FROM financial_records WHERE created_by = ?').get(id) !== undefined;
-  }
-
-  verifyPassword(plaintext, hashed) {
-    return bcrypt.compareSync(plaintext, hashed);
+  async hasRecords(id) {
+    const { rows } = await this.db.query(
+      'SELECT EXISTS (SELECT 1 FROM financial_records WHERE created_by = $1) AS found', [id]
+    );
+    return rows[0].found;
   }
 }
 

@@ -4,14 +4,15 @@ const { setup, record, PASSWORD } = require('./helpers');
 
 let ctx;
 beforeEach(async () => { ctx = await setup(); });
-afterEach(() => ctx.db.close());
+afterEach(() => ctx.close());
 
 describe('Public signup cannot grant privileges', () => {
   it.each(['admin', 'analyst', 'viewer'])('rejects a signup that asks for the %s role', async (role) => {
     const res = await request(ctx.app).post('/api/auth/register')
       .send({ name: 'Mallory', email: 'mallory@test.com', password: PASSWORD, role });
     expect(res.status).toBe(400);
-    expect(ctx.db.prepare('SELECT COUNT(*) AS n FROM users WHERE email = ?').get('mallory@test.com').n).toBe(0);
+    const { rowCount } = await ctx.db.query('SELECT 1 FROM users WHERE email = $1', ['mallory@test.com']);
+    expect(rowCount).toBe(0);
   });
 
   it('makes every new account a viewer', async () => {

@@ -1,17 +1,35 @@
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: finance
+      POSTGRES_PASSWORD: finance # For local use only. The port below is closed to other computers.
+      POSTGRES_DB: finance
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    volumes:
+      - finance-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "finance"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
   api:
     build: .
     init: true
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${PORT:-3000}:3000"
     environment:
+      DATABASE_URL: postgres://finance:finance@db:5432/finance
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
       ADMIN_NAME: ${ADMIN_NAME:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-    volumes:
-      - finance-data:/data
 
 volumes:
-  finance-data:
+  finance-db:

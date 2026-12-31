@@ -2,75 +2,77 @@ const { createHash } = require('crypto');
 const AuditModel = require('../models/audit.model');
 const IdempotencyModel = require('../models/idempotency.model');
 const RecordModel = require('../models/record.model');
-const { getDb } = require('../config/database');
 const { httpError } = require('../utils/errors');
 
+const audit = (tx, actorId, action, entityId, before, after) =>
+  new AuditModel(tx).add({ actorId, action, entity: 'record', entityId, before, after });
+
+/** Reads a record and locks it, so the audit log always shows the value that was really replaced. */
+async function lockRecord(records, id) {
+  const record = await records.findById(id, { lock: true });
+  if (!record) throw httpError(404, 'Financial record not found.');
+  return record;
+}
+
+/** Each change and its audit entry share a transaction: both are saved, or neither is. */
 class RecordService {
-  constructor(db = null) {
-    this.db = db || getDb();
-    this.recordModel = new RecordModel(this.db);
-    this.auditModel = new AuditModel(this.db);
-    this.idempotencyModel = new IdempotencyModel(this.db);
+  constructor(db) {
+    this.db = db;
+    this.recordModel = new RecordModel(db);
   }
 
   getAll(filters) {
     return this.recordModel.findAll(filters);
   }
 
-  getById(id) {
-    const record = this.recordModel.findById(id);
+  async getById(id) {
+    const record = await this.recordModel.findById(id);
     if (!record) throw httpError(404, 'Financial record not found.');
     return record;
   }
 
   /**
    * Creates a record. With an idempotency key, repeating the same request returns the
-   * first result instead of creating a second record.
+   * first result instead of creating a second record, even when both arrive together.
    */
   create(data, userId, idempotencyKey) {
     // The validator always returns fields in the same order, so equal requests hash equally.
     const requestHash = createHash('sha256').update(JSON.stringify(data)).digest('hex');
 
-    return this.#write(() => {
+    return this.db.transaction(async (tx) => {
+      const keys = new IdempotencyModel(tx);
       if (idempotencyKey) {
-        const saved = this.idempotencyModel.find(userId, idempotencyKey);
-        if (saved && saved.request_hash !== requestHash) {
+        const earlier = await keys.claim(userId, idempotencyKey, requestHash);
+        if (earlier && earlier.request_hash !== requestHash) {
           throw httpError(422, 'This Idempotency-Key was already used for a different request.');
         }
-        if (saved) return { record: JSON.parse(saved.response), replayed: true };
+        if (earlier) return { record: earlier.response, replayed: true };
       }
 
-      const record = this.recordModel.create({ ...data, created_by: userId });
-      this.#audit(userId, 'create', record.id, null, record);
-      if (idempotencyKey) this.idempotencyModel.save(userId, idempotencyKey, requestHash, record);
+      const record = await new RecordModel(tx).create({ ...data, created_by: userId });
+      await audit(tx, userId, 'create', record.id, null, record);
+      if (idempotencyKey) await keys.saveResponse(userId, idempotencyKey, record);
       return { record, replayed: false };
     });
   }
 
   update(id, fields, userId) {
-    return this.#write(() => {
-      const before = this.getById(id);
-      const after = this.recordModel.update(id, fields);
-      this.#audit(userId, 'update', id, before, after);
+    return this.db.transaction(async (tx) => {
+      const records = new RecordModel(tx);
+      const before = await lockRecord(records, id);
+      const after = await records.update(id, fields);
+      await audit(tx, userId, 'update', id, before, after);
       return after;
     });
   }
 
   delete(id, userId) {
-    this.#write(() => {
-      const before = this.getById(id);
-      this.recordModel.softDelete(id);
-      this.#audit(userId, 'delete', id, before, null);
+    return this.db.transaction(async (tx) => {
+      const records = new RecordModel(tx);
+      const before = await lockRecord(records, id);
+      await records.softDelete(id);
+      await audit(tx, userId, 'delete', id, before, null);
     });
-  }
-
-  /** Runs the change and its audit entry together: both are saved, or neither is. */
-  #write(work) {
-    return this.db.transaction(work).immediate();
-  }
-
-  #audit(actorId, action, entityId, before, after) {
-    this.auditModel.add({ actorId, action, entity: 'record', entityId, before, after });
   }
 }
 

@@ -7,7 +7,7 @@ const { setup } = require('./helpers');
 
 let ctx;
 beforeAll(async () => { ctx = await setup(); });
-afterAll(() => ctx.db.close());
+afterAll(() => ctx.close());
 
 const METHODS = ['get', 'post', 'patch', 'delete'];
 const documented = Object.entries(spec.paths).flatMap(([url, item]) =>
@@ -27,7 +27,7 @@ it('describes exactly the routes in the code', () => {
 
 it.each(documented.filter((route) => !/register|login/.test(route)))('%s needs a token', async (route) => {
   const [method, url] = route.split(' ');
-  await request(ctx.app)[method](url.replace('{id}', 'x')).expect(401);
+  await request(ctx.app)[method](url.replace('{id}', '0b0e7c9a-0000-4000-8000-000000000000')).expect(401);
 });
 
 it('serves the documentation page', async () => {
