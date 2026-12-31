@@ -1,5 +1,6 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const createApp = require('./app');
+const { closeDb } = require('./config/database');
 
 const PORT = process.env.PORT || 3000;
 
@@ -15,6 +16,7 @@ const server = app.listen(PORT, () => {
 process.on('SIGTERM', () => {
   console.log('SIGTERM received. Shutting down gracefully...');
   server.close(() => {
+    closeDb();
     console.log('Server closed.');
     process.exit(0);
   });

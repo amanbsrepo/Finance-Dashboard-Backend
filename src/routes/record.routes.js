@@ -1,7 +1,7 @@
 const { Router } = require('express');
 const RecordController = require('../controllers/record.controller');
-const { authenticate, authorize } = require('../middleware/auth.middleware');
-const { validateBody, validateQuery } = require('../middleware/validate.middleware');
+const { createAuthenticate, authorize } = require('../middleware/auth.middleware');
+const { validateBody, validateIdempotencyKey, validateQuery } = require('../middleware/validate.middleware');
 const { createRecordSchema, updateRecordSchema, recordQuerySchema } = require('../utils/validators');
 
 function createRecordRouter(db = null) {
@@ -9,7 +9,7 @@ function createRecordRouter(db = null) {
   const ctrl = new RecordController(db);
 
   // All record routes require authentication
-  router.use(authenticate);
+  router.use(createAuthenticate(db));
 
   /**
    * @route  GET /api/records
@@ -27,10 +27,10 @@ function createRecordRouter(db = null) {
 
   /**
    * @route  POST /api/records
-   * @desc   Create a new financial record
+   * @desc   Create a financial record. An Idempotency-Key header makes retries safe.
    * @access Analyst, Admin only
    */
-  router.post('/', authorize('analyst', 'admin'), validateBody(createRecordSchema), ctrl.create);
+  router.post('/', authorize('analyst', 'admin'), validateIdempotencyKey, validateBody(createRecordSchema), ctrl.create);
 
   /**
    * @route  PATCH /api/records/:id

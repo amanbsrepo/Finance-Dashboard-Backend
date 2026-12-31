@@ -44,8 +44,7 @@ class DashboardController {
 
   getRecentActivity = (req, res, next) => {
     try {
-      const limit = Number(req.query.limit) || 10;
-      const data = this.service.getRecentActivity(limit);
+      const data = this.service.getRecentActivity(req.query.limit);
       return success(res, data, 'Recent activity fetched successfully');
     } catch (err) {
       next(err);

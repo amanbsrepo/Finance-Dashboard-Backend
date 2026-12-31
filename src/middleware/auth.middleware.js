@@ -1,26 +1,36 @@
+const UserModel = require('../models/user.model');
 const { verifyToken } = require('../utils/jwt');
 const { unauthorized, forbidden } = require('../utils/response');
 
 /**
- * Verifies JWT and attaches user to req.user
+ * Verifies the JWT and loads the account behind it.
+ * The role and status come from the database, so changes apply to tokens that already exist.
  */
-function authenticate(req, res, next) {
-  const authHeader = req.headers['authorization'];
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return unauthorized(res, 'No token provided. Please log in.');
-  }
+function createAuthenticate(db = null) {
+  const users = new UserModel(db);
 
-  const token = authHeader.split(' ')[1];
-  try {
-    const decoded = verifyToken(token);
-    req.user = decoded;
-    next();
-  } catch (err) {
-    if (err.name === 'TokenExpiredError') {
-      return unauthorized(res, 'Token expired. Please log in again.');
+  return (req, res, next) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return unauthorized(res, 'No token provided. Please log in.');
     }
-    return unauthorized(res, 'Invalid token.');
-  }
+
+    let payload;
+    try {
+      payload = verifyToken(authHeader.slice('Bearer '.length));
+    } catch (err) {
+      return unauthorized(res, err.name === 'TokenExpiredError'
+        ? 'Token expired. Please log in again.'
+        : 'Invalid token.');
+    }
+
+    const user = users.findById(payload.id);
+    if (!user || user.status !== 'active') {
+      return unauthorized(res, 'This account is no longer active.');
+    }
+    req.user = user;
+    next();
+  };
 }
 
 /**
@@ -29,9 +39,6 @@ function authenticate(req, res, next) {
  */
 function authorize(...roles) {
   return (req, res, next) => {
-    if (!req.user) {
-      return unauthorized(res);
-    }
     if (!roles.includes(req.user.role)) {
       return forbidden(res, `Access denied. Requires one of: ${roles.join(', ')}`);
     }
@@ -39,17 +46,4 @@ function authorize(...roles) {
   };
 }
 
-/**
- * Allows a user to modify only their own resources, unless they are an admin
- */
-function authorizeOwnerOrAdmin(paramKey = 'id') {
-  return (req, res, next) => {
-    const resourceId = req.params[paramKey];
-    if (req.user.role === 'admin' || req.user.id === resourceId) {
-      return next();
-    }
-    return forbidden(res, 'You can only access your own resources.');
-  };
-}
-
-module.exports = { authenticate, authorize, authorizeOwnerOrAdmin };
+module.exports = { createAuthenticate, authorize };
