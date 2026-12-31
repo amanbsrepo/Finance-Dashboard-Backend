@@ -1,7 +1,7 @@
 {
-  "name": "finance-dashboard-backend",
+  "name": "finance-records-api",
   "version": "2.0.0",
-  "description": "Finance Data Processing and Access Control Backend API",
+  "description": "Income and expense records with role-based access and a full change history",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

@@ -61,7 +61,7 @@ function createApp(db) {
   app.get('/api', (req, res) => {
     res.json({
       success: true,
-      message: 'Finance Dashboard API',
+      message: 'Finance Records API',
       version: openapi.info.version,
       endpoints: {
         auth:      '/api/auth',

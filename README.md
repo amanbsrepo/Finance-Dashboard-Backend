@@ -1,6 +1,6 @@
 # Finance Records API
 
-[![Verify](https://github.com/amanbsrepo/Finance-Dashboard-Backend/actions/workflows/verify.yml/badge.svg)](https://github.com/amanbsrepo/Finance-Dashboard-Backend/actions/workflows/verify.yml)
+[![Verify](https://github.com/amanbsrepo/finance-records-api/actions/workflows/verify.yml/badge.svg)](https://github.com/amanbsrepo/finance-records-api/actions/workflows/verify.yml)
 
 A backend where a team records the money it earns and spends. It decides who may see or change each record,
 keeps a history of every change, and calculates totals.
@@ -55,8 +55,8 @@ You need [Node.js](https://nodejs.org) 20 or newer and [Docker](https://www.dock
 1. Download the project and install its packages.
 
    ```bash
-   git clone https://github.com/amanbsrepo/Finance-Dashboard-Backend.git
-   cd Finance-Dashboard-Backend
+   git clone https://github.com/amanbsrepo/finance-records-api.git
+   cd finance-records-api
    npm ci
    cp .env.example .env
    ```
