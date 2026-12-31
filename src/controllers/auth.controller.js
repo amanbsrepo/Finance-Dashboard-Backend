@@ -26,8 +26,7 @@ class AuthController {
 
   me = (req, res, next) => {
     try {
-      const user = this.service.getProfile(req.user.id);
-      return success(res, user, 'Profile fetched');
+      return success(res, req.user, 'Profile fetched');
     } catch (err) {
       next(err);
     }

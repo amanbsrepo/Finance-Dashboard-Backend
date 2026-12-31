@@ -3,8 +3,6 @@
  * Catches any errors thrown in route handlers via next(err)
  */
 function errorHandler(err, req, res, next) {
-  console.error(`[Error] ${req.method} ${req.path}:`, err);
-
   // SQLite constraint violations
   if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
     return res.status(409).json({
@@ -21,6 +19,8 @@ function errorHandler(err, req, res, next) {
   }
 
   const statusCode = err.statusCode || err.status || 500;
+  if (statusCode >= 500) console.error(`[Error] ${req.method} ${req.path}:`, err);
+
   const message = err.expose || statusCode < 500
     ? err.message
     : 'An unexpected error occurred. Please try again later.';

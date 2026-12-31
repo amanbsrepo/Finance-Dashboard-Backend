@@ -1,5 +1,5 @@
 const UserService = require('../services/user.service');
-const { success, error } = require('../utils/response');
+const { success, created } = require('../utils/response');
 
 class UserController {
   constructor(db = null) {
@@ -24,9 +24,17 @@ class UserController {
     }
   };
 
+  create = (req, res, next) => {
+    try {
+      return created(res, this.service.create(req.body, req.user.id), 'User created successfully');
+    } catch (err) {
+      next(err);
+    }
+  };
+
   update = (req, res, next) => {
     try {
-      const user = this.service.update(req.params.id, req.body);
+      const user = this.service.update(req.params.id, req.body, req.user.id);
       return success(res, user, 'User updated successfully');
     } catch (err) {
       next(err);

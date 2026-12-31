@@ -1,10 +1,7 @@
 node_modules/
 .env
 *.db
-*.db-journal
+*.db-*
 coverage/
-.nyc_output/
-dist/
-logs/
 *.log
 .DS_Store
