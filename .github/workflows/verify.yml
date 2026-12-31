@@ -1,0 +1,46 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        node-version: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:coverage
+      - run: npm audit --omit=dev --audit-level=high
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      JWT_SECRET: ci-only-secret-that-is-longer-than-32-characters
+      ADMIN_NAME: CI Admin
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: Ci-only-Passw0rd
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --wait --wait-timeout 60
+      - run: docker compose exec -T api npm run create-admin
+      - name: Sign in and read the audit log
+        run: |
+          token=$(curl -sf localhost:3000/api/auth/login -H 'Content-Type: application/json' \
+            -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}" | jq -er .data.token)
+          curl -sf localhost:3000/api/audit-logs -H "Authorization: Bearer $token" | jq -e '.data.pagination.total == 1'
+      - if: always()
+        run: docker compose logs

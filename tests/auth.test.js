@@ -1,6 +1,6 @@
 const request = require('supertest');
 const createApp = require('../src/app');
-const { getTestDb, closeDb } = require('../src/config/database');
+const { getTestDb } = require('../src/config/database');
 
 let app, db;
 
@@ -15,13 +15,10 @@ afterAll(() => {
 
 describe('Auth Routes', () => {
   const testUser = {
-    name: 'Test Admin',
-    email: 'testadmin@test.com',
+    name: 'Test User',
+    email: 'testuser@test.com',
     password: 'Admin@123',
-    role: 'admin',
   };
-
-  let token;
 
   describe('POST /api/auth/register', () => {
     it('should register a new user', async () => {
@@ -62,7 +59,6 @@ describe('Auth Routes', () => {
       });
       expect(res.status).toBe(200);
       expect(res.body.data.token).toBeDefined();
-      token = res.body.data.token;
     });
 
     it('should reject wrong password', async () => {

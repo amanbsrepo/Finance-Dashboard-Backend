@@ -1,331 +1,107 @@
-# Finance Dashboard Backend API
+# Finance Records API
 
-A production-quality REST API for a finance dashboard system — featuring role-based access control, financial record management, and analytics endpoints.
+[![Verify](https://github.com/amanbsrepo/Finance-Dashboard-Backend/actions/workflows/verify.yml/badge.svg)](https://github.com/amanbsrepo/Finance-Dashboard-Backend/actions/workflows/verify.yml)
 
-Built with **Node.js**, **Express**, and **SQLite** (via `better-sqlite3`).
+A REST API for a team's income and expense records. Viewers read, analysts edit, and admins manage people.
+Every change is kept in an audit log.
 
----
+**Built with** Node.js, Express, SQLite, Zod, JWT, Jest and Docker.
 
-## Table of Contents
+## What it does
 
-- [Tech Stack](#tech-stack)
-- [Architecture Overview](#architecture-overview)
-- [Role-Based Access Control](#role-based-access-control)
-- [Getting Started](#getting-started)
-- [API Reference](#api-reference)
-- [Design Decisions & Assumptions](#design-decisions--assumptions)
-- [Running Tests](#running-tests)
+- **Role-based access.** The role is read from the database on each request, so a demoted or deactivated user
+  loses access at once, even with a valid token.
+- **Exact money.** Amounts are stored as whole paise. `0.1 + 0.2` is `0.3`.
+- **Audit log.** Each change is saved in the same transaction as its log entry. The log is append-only.
+- **Safe retries.** Repeating a request with the same `Idempotency-Key` does not create a second record.
+- **Reports.** Totals by date range, category and month.
+- **Versioned migrations.** Databases made by the first version are upgraded without losing rows.
 
----
+## Quick start
 
-## Tech Stack
-
-| Layer        | Technology                          |
-|--------------|-------------------------------------|
-| Runtime      | Node.js 18+                         |
-| Framework    | Express 4                           |
-| Database     | SQLite via `better-sqlite3`         |
-| Auth         | JWT (jsonwebtoken)                  |
-| Validation   | Zod                                 |
-| Security     | Helmet, CORS, express-rate-limit    |
-| Testing      | Jest + Supertest                    |
-| Password     | bcryptjs (cost factor 12)           |
-
----
-
-## Architecture Overview
-
-```
-src/
-├── config/
-│   ├── database.js      # SQLite connection, schema init, test DB
-│   └── seed.js          # Seed script for default users & sample data
-├── controllers/         # Handle HTTP layer — parse request, call service, send response
-│   ├── auth.controller.js
-│   ├── user.controller.js
-│   ├── record.controller.js
-│   └── dashboard.controller.js
-├── middleware/
-│   ├── auth.middleware.js     # JWT verification + role authorization
-│   ├── validate.middleware.js # Zod schema validation for body & query
-│   └── error.middleware.js    # Central error handler + 404 handler
-├── models/              # Direct database access layer
-│   ├── user.model.js
-│   └── record.model.js
-├── routes/              # Route definitions with middleware chains
-│   ├── auth.routes.js
-│   ├── user.routes.js
-│   ├── record.routes.js
-│   └── dashboard.routes.js
-├── services/            # Business logic — isolated from HTTP concerns
-│   ├── auth.service.js
-│   ├── user.service.js
-│   ├── record.service.js
-│   └── dashboard.service.js
-├── utils/
-│   ├── jwt.js           # Token sign/verify helpers
-│   ├── response.js      # Consistent API response shapes
-│   └── validators.js    # Zod schemas for all inputs
-├── app.js               # Express app factory (accepts optional DB for testing)
-└── server.js            # HTTP server entry point
-tests/
-├── auth.test.js
-└── records-dashboard.test.js
-```
-
-The project follows a **Controller → Service → Model** pattern:
-- **Controllers** handle HTTP concerns only (parsing, responding)
-- **Services** contain all business logic and throw domain errors
-- **Models** handle SQL and return plain objects
-
----
-
-## Role-Based Access Control
-
-| Action                         | Viewer | Analyst | Admin |
-|--------------------------------|--------|---------|-------|
-| Login / Register               | ✅     | ✅      | ✅    |
-| View own profile               | ✅     | ✅      | ✅    |
-| List financial records         | ✅     | ✅      | ✅    |
-| View single record             | ✅     | ✅      | ✅    |
-| Create financial record        | ❌     | ✅      | ✅    |
-| Update financial record        | ❌     | ✅      | ✅    |
-| Delete financial record        | ❌     | ❌      | ✅    |
-| Access dashboard analytics     | ❌     | ✅      | ✅    |
-| List / manage users            | ❌     | ❌      | ✅    |
-| Update user roles/status       | ❌     | ❌      | ✅    |
-
-Access control is enforced at the route level using `authenticate` (JWT check) and `authorize(...roles)` middleware. No frontend tricks — the backend rejects unauthorized requests outright with `403 Forbidden`.
-
----
-
-## Getting Started
-
-### Prerequisites
-- Node.js 18 or higher
-- npm
-
-### 1. Clone the repository
+You need Node.js 20 or newer.
 
 ```bash
-git clone https://github.com/amanbsrepo/finance-dashboard-backend.git
-cd finance-dashboard-backend
-```
-
-### 2. Install dependencies
-
-```bash
-npm install
-```
-
-### 3. Set up environment variables
-
-```bash
+git clone https://github.com/amanbsrepo/Finance-Dashboard-Backend.git
+cd Finance-Dashboard-Backend
+npm ci
 cp .env.example .env
 ```
 
-Edit `.env` and set a strong `JWT_SECRET`. Everything else has sensible defaults.
-
-### 4. Seed the database
+Set `JWT_SECRET` in `.env`. The file shows a command that creates one. Then:
 
 ```bash
-npm run seed
-```
-
-This creates the SQLite database and populates it with three test users and sample financial records.
-
-**Default credentials:**
-
-| Role    | Email                  | Password     |
-|---------|------------------------|--------------|
-| Admin   | admin@finance.dev      | Admin@123    |
-| Analyst | analyst@finance.dev    | Analyst@123  |
-| Viewer  | viewer@finance.dev     | Viewer@123   |
-
-### 5. Start the server
-
-```bash
-# Development (auto-restart on changes)
+npm run seed   # optional sample data, for an empty development database
 npm run dev
-
-# Production
-npm start
 ```
 
-Server runs at: `http://localhost:3000`
+Open http://localhost:3000/docs to try the API. The sample accounts are `admin@finance.dev` / `Admin@123`,
+`analyst@finance.dev` / `Analyst@123` and `viewer@finance.dev` / `Viewer@123`.
 
----
+### Docker
 
-## API Reference
+Set `JWT_SECRET` and the three `ADMIN_` values in `.env`, then:
 
-All API responses follow this shape:
-
-```json
-{
-  "success": true,
-  "message": "Human readable message",
-  "data": { }
-}
+```bash
+docker compose up --build --wait
+docker compose exec api npm run create-admin
 ```
 
-Errors:
+## Who can do what
 
-```json
-{
-  "success": false,
-  "message": "What went wrong",
-  "errors": [{ "field": "email", "message": "Invalid email" }]
-}
+| Action | Viewer | Analyst | Admin |
+| --- | :---: | :---: | :---: |
+| Read records | ✅ | ✅ | ✅ |
+| Create and change records, read reports | | ✅ | ✅ |
+| Delete records, manage users, read the audit log | | | ✅ |
+
+Public signup always creates a viewer. Only an admin can give someone another role.
+
+## API
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` | Sign up, sign in, own account |
+| `GET, POST /api/users`, `GET, PATCH, DELETE /api/users/:id` | Manage users |
+| `GET, POST /api/records`, `GET, PATCH, DELETE /api/records/:id` | Manage records, with filters and pages |
+| `GET /api/dashboard`, `/summary`, `/categories`, `/trends`, `/activity` | Reports |
+| `GET /api/audit-logs` | Change history |
+
+`/docs` describes every field and error. A test compares that description with the routes in the code.
+
+## How it is organised
+
+```text
+src/routes/        URLs, access rules and validation
+src/controllers/   HTTP requests and responses
+src/services/      Business rules and transactions
+src/models/        SQL
+src/config/        Database connection, migrations and sample data
+tests/             API, security, migration and documentation tests
 ```
 
-### Authentication
-
-All protected routes require: `Authorization: Bearer <token>`
-
-#### `POST /api/auth/register`
-Register a new user.
-
-```json
-{
-  "name": "Alice",
-  "email": "alice@example.com",
-  "password": "Alice@123",
-  "role": "analyst"
-}
-```
-
-#### `POST /api/auth/login`
-Login and receive a JWT.
-
-```json
-{
-  "email": "alice@example.com",
-  "password": "Alice@123"
-}
-```
-
-#### `GET /api/auth/me`
-Get the currently authenticated user's profile. 🔒
-
----
-
-### Users *(Admin only)*
-
-| Method | Path             | Description         |
-|--------|------------------|---------------------|
-| GET    | /api/users       | List all users      |
-| GET    | /api/users/:id   | Get user by ID      |
-| PATCH  | /api/users/:id   | Update role/status  |
-| DELETE | /api/users/:id   | Delete a user       |
-
-**PATCH body:**
-```json
-{
-  "role": "analyst",
-  "status": "inactive"
-}
-```
-
----
-
-### Financial Records
-
-| Method | Path              | Access          | Description              |
-|--------|-------------------|-----------------|--------------------------|
-| GET    | /api/records      | All roles       | List with filters        |
-| GET    | /api/records/:id  | All roles       | Get single record        |
-| POST   | /api/records      | Analyst, Admin  | Create record            |
-| PATCH  | /api/records/:id  | Analyst, Admin  | Update record            |
-| DELETE | /api/records/:id  | Admin only      | Soft delete              |
-
-**Query Parameters for GET /api/records:**
-
-| Param    | Type   | Example       | Description              |
-|----------|--------|---------------|--------------------------|
-| type     | string | income        | Filter by type           |
-| category | string | Marketing     | Filter by category       |
-| dateFrom | date   | 2024-01-01    | Start date (YYYY-MM-DD)  |
-| dateTo   | date   | 2024-12-31    | End date (YYYY-MM-DD)    |
-| page     | number | 1             | Page number              |
-| limit    | number | 20            | Items per page (max 100) |
-
-**POST body:**
-```json
-{
-  "amount": 5000.00,
-  "type": "income",
-  "category": "Sales",
-  "date": "2024-03-15",
-  "description": "Q1 product sales"
-}
-```
-
----
-
-### Dashboard *(Analyst + Admin)*
-
-| Method | Path                      | Description                        |
-|--------|---------------------------|------------------------------------|
-| GET    | /api/dashboard            | Full overview (all data combined)  |
-| GET    | /api/dashboard/summary    | Total income, expenses, net        |
-| GET    | /api/dashboard/categories | Breakdown by category & type       |
-| GET    | /api/dashboard/trends     | Monthly income vs expense trends   |
-| GET    | /api/dashboard/activity   | Most recent records                |
-
-All dashboard endpoints accept optional `dateFrom` and `dateTo` query params. `/api/dashboard/trends` also accepts `year`.
-
-**Example summary response:**
-```json
-{
-  "total_income": 266000,
-  "total_expenses": 25500,
-  "net_balance": 240500,
-  "total_records": 12
-}
-```
-
----
-
-### Health Check
-
-`GET /health` — Returns server status. No authentication required.
-
----
-
-## Running Tests
+## Tests
 
 ```bash
 npm test
+npm run test:coverage
+npm run lint
 ```
 
-Tests use an **in-memory SQLite database** so they are fully isolated, fast, and leave no side effects. Each test suite sets up its own data.
+Tests send real HTTP requests to the app and use an in-memory SQLite database. GitHub Actions runs them on
+Node.js 22 and 24, then builds the container and signs in to it.
 
-```bash
-npm run test:coverage   # With coverage report
-```
+## Design decisions
 
-Test coverage includes:
-- User registration, login, and profile endpoints
-- All RBAC rules (viewer/analyst/admin restrictions)
-- Financial record CRUD
-- Input validation rejection
-- Dashboard analytics endpoints
-- Error cases (404, 401, 403, 409)
+- **SQLite** keeps setup simple and suits one server. Moving to PostgreSQL would mean changing the queries, the
+  date functions and the synchronous model code, not only the connection.
+- **One database read per request** is the price of applying role changes immediately.
+- **Soft delete** hides a record but keeps it for the audit history.
+- **Users with records cannot be deleted.** Deactivate them instead.
 
----
+## Limitations
 
-## Design Decisions & Assumptions
-
-**SQLite over PostgreSQL:** SQLite was chosen for zero-config local setup while still being a proper relational database. The model layer abstracts the database — swapping to PostgreSQL requires only changing the `database.js` config and installing `pg`.
-
-**Soft deletes for records:** Financial records use `is_deleted = 1` instead of hard deletes. This is standard in finance systems where audit trails matter.
-
-**Zod for validation:** Zod provides type-safe schema validation with detailed error paths. Validation runs at the middleware level — controllers only see clean data.
-
-**App factory pattern:** `createApp(db)` accepts an optional database connection. This makes testing trivial — tests pass an in-memory DB and get full isolation without mocking.
-
-**JWT stored client-side:** No server-side session storage is needed. Token contains `id`, `email`, `role`, and `name` — enough for all authorization decisions without a DB round-trip per request.
-
-**Role assignment during registration:** Any role can be assigned during registration in this implementation. In a real system, only admins would be able to assign privileged roles — this would be enforced by requiring an admin token to create analyst/admin accounts.
-
-**WAL mode for SQLite:** Write-Ahead Logging is enabled for better concurrent read performance.
+- One organisation and one currency. Everyone who is signed in can read all records.
+- Tokens cannot be refreshed. They expire after one hour by default.
+- Idempotency keys are never cleaned up.
+- The rate limit is kept in memory, so it resets on restart.

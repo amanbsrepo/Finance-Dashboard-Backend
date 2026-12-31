@@ -21,14 +21,7 @@ class DashboardService {
   }
 
   getMonthlyTrends(filters) {
-    const rows = this.recordModel.getMonthlyTrends(filters);
-    return rows.map(r => ({
-      month:    r.month,
-      income:   r.income,
-      expenses: r.expenses,
-      net:      r.income - r.expenses,
-      count:    r.count,
-    }));
+    return this.recordModel.getMonthlyTrends(filters);
   }
 
   getRecentActivity(limit = 10) {

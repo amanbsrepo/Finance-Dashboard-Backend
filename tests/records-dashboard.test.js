@@ -1,33 +1,16 @@
 const request = require('supertest');
-const createApp = require('../src/app');
-const { getTestDb } = require('../src/config/database');
+const { setup } = require('./helpers');
 
 let app, db;
 let adminToken, analystToken, viewerToken;
 let recordId;
 
 beforeAll(async () => {
-  db = getTestDb();
-  app = createApp(db);
-
-  // Register test users
-  await request(app).post('/api/auth/register').send({
-    name: 'Admin', email: 'admin@test.com', password: 'Admin@123', role: 'admin',
-  });
-  await request(app).post('/api/auth/register').send({
-    name: 'Analyst', email: 'analyst@test.com', password: 'Analyst@123', role: 'analyst',
-  });
-  await request(app).post('/api/auth/register').send({
-    name: 'Viewer', email: 'viewer@test.com', password: 'Viewer@123', role: 'viewer',
-  });
-
-  const adminRes   = await request(app).post('/api/auth/login').send({ email: 'admin@test.com',   password: 'Admin@123' });
-  const analystRes = await request(app).post('/api/auth/login').send({ email: 'analyst@test.com', password: 'Analyst@123' });
-  const viewerRes  = await request(app).post('/api/auth/login').send({ email: 'viewer@test.com',  password: 'Viewer@123' });
-
-  adminToken   = adminRes.body.data.token;
-  analystToken = analystRes.body.data.token;
-  viewerToken  = viewerRes.body.data.token;
+  const ctx = await setup();
+  ({ app, db } = ctx);
+  adminToken   = ctx.accounts.admin.token;
+  analystToken = ctx.accounts.analyst.token;
+  viewerToken  = ctx.accounts.viewer.token;
 });
 
 afterAll(() => {

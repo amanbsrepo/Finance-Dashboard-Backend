@@ -1,18 +1,23 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
 const morgan = require('morgan');
 const compression = require('compression');
 const rateLimit = require('express-rate-limit');
+const swaggerUi = require('swagger-ui-express');
 
 const createAuthRouter      = require('./routes/auth.routes');
 const createUserRouter      = require('./routes/user.routes');
 const createRecordRouter    = require('./routes/record.routes');
 const createDashboardRouter = require('./routes/dashboard.routes');
+const createAuditRouter     = require('./routes/audit.routes');
+const openapi = require('./docs/openapi');
+const { getSecret } = require('./utils/jwt');
 const { errorHandler, notFoundHandler } = require('./middleware/error.middleware');
 
 function createApp(db = null) {
+  getSecret(); // Stop at startup when JWT_SECRET is missing, not at the first login.
   const app = express();
 
   // ── Security & utility middleware ─────────────────────────────────────────
@@ -51,21 +56,26 @@ function createApp(db = null) {
   app.use('/api/users',     createUserRouter(db));
   app.use('/api/records',   createRecordRouter(db));
   app.use('/api/dashboard', createDashboardRouter(db));
+  app.use('/api/audit-logs', createAuditRouter(db));
 
   // ── API info route ────────────────────────────────────────────────────────
   app.get('/api', (req, res) => {
     res.json({
       success: true,
       message: 'Finance Dashboard API',
-      version: '1.0.0',
+      version: openapi.info.version,
       endpoints: {
         auth:      '/api/auth',
         users:     '/api/users',
         records:   '/api/records',
         dashboard: '/api/dashboard',
+        auditLogs: '/api/audit-logs',
       },
     });
   });
+
+  // ── Interactive documentation ──────────────────────────────────────────────
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi));
 
   // ── Error handlers ────────────────────────────────────────────────────────
   app.use(notFoundHandler);

@@ -1,6 +1,6 @@
 const { Router } = require('express');
 const AuthController = require('../controllers/auth.controller');
-const { authenticate } = require('../middleware/auth.middleware');
+const { createAuthenticate } = require('../middleware/auth.middleware');
 const { validateBody } = require('../middleware/validate.middleware');
 const { registerSchema, loginSchema } = require('../utils/validators');
 
@@ -10,8 +10,8 @@ function createAuthRouter(db = null) {
 
   /**
    * @route  POST /api/auth/register
-   * @desc   Register a new user
-   * @access Public (only admin can assign admin/analyst roles — enforced in service)
+   * @desc   Create a viewer account. Admins assign other roles through /api/users.
+   * @access Public
    */
   router.post('/register', validateBody(registerSchema), ctrl.register);
 
@@ -27,7 +27,7 @@ function createAuthRouter(db = null) {
    * @desc   Get currently authenticated user's profile
    * @access Private
    */
-  router.get('/me', authenticate, ctrl.me);
+  router.get('/me', createAuthenticate(db), ctrl.me);
 
   return router;
 }

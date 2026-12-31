@@ -1,15 +1,15 @@
 const { Router } = require('express');
 const DashboardController = require('../controllers/dashboard.controller');
-const { authenticate, authorize } = require('../middleware/auth.middleware');
+const { createAuthenticate, authorize } = require('../middleware/auth.middleware');
 const { validateQuery } = require('../middleware/validate.middleware');
-const { dashboardQuerySchema } = require('../utils/validators');
+const { activityQuerySchema, dashboardQuerySchema } = require('../utils/validators');
 
 function createDashboardRouter(db = null) {
   const router = Router();
   const ctrl = new DashboardController(db);
 
   // All dashboard routes require authentication + at least analyst role
-  router.use(authenticate);
+  router.use(createAuthenticate(db));
   router.use(authorize('analyst', 'admin'));
 
   /**
@@ -45,7 +45,7 @@ function createDashboardRouter(db = null) {
    * @desc   Most recent financial records
    * @access Analyst, Admin
    */
-  router.get('/activity', ctrl.getRecentActivity);
+  router.get('/activity', validateQuery(activityQuerySchema), ctrl.getRecentActivity);
 
   return router;
 }
